@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # Install a standalone copy and completion scripts without changing shell profiles.
+# Run only as a file inside the downloaded folder. Piped into a shell, the script
+# would otherwise trust whatever files happen to be in the current directory.
+case "${0##*/}" in
+    install.sh) [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@" ;;
+    *) echo 'Download the whole curl++ folder, then run ./install.sh inside it.' >&2; exit 1 ;;
+esac
 set -euo pipefail
-root=$(cd "$(dirname "$0")" && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 prefix=${PREFIX:-"$HOME/.local"}
 remove=false
 if [[ ${1:-} == --uninstall ]]; then remove=true; shift; fi
@@ -37,19 +43,19 @@ if $remove; then
     exit 0
 fi
 
-if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
+if ! python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
     echo 'Install Python 3.9 or newer and make python3 available on PATH.' >&2
     exit 1
 fi
-python3 "$root/curlpp.py" --doctor
+python3 -I "$root/curlpp.py" --doctor
 stage=$(mktemp -d "${TMPDIR:-/tmp}/curlpp-install.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 for path in "${paths[@]}"; do
     mkdir -p "$stage/$(dirname "$path")" "$prefix/$(dirname "$path")"
 done
 install -m 755 "$root/curlpp.py" "$stage/${paths[0]}"
-python3 "$root/curlpp.py" --completion bash > "$stage/${paths[1]}"
-python3 "$root/curlpp.py" --completion zsh > "$stage/${paths[2]}"
+python3 -I "$root/curlpp.py" --completion bash > "$stage/${paths[1]}"
+python3 -I "$root/curlpp.py" --completion zsh > "$stage/${paths[2]}"
 mkdir -p "$(dirname "$manifest")"
 for path in "${paths[@]}"; do
     echo "$(cksum < "$stage/$path") $path" >> "$stage/install.cksum"

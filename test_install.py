@@ -89,6 +89,21 @@ class InstallationTests(unittest.TestCase):
             _curl++
         """)
 
+    def test_piped_script_ignores_current_directory(self):
+        for name in ('curlpp.py', 'install.sh'):
+            (self.home / name).write_text('touch ran\nopen("ran", "w")')
+        for script in ('install.sh', 'uninstall.sh'):
+            self.command('bash', input=(ROOT / script).read_text(), ok=False)
+        self.assertFalse((self.home / 'ran').exists())
+        self.assertFalse(self.prefix.exists())
+
+    def test_cdpath_and_plain_sh(self):
+        self.env['CDPATH'] = str(ROOT.parent)
+        for script in ('install.sh', 'uninstall.sh'):
+            subprocess.run(['sh', f'{ROOT.name}/{script}'], cwd=ROOT.parent, env=self.env,
+                           check=True, capture_output=True)
+            self.assertEqual(self.binary.exists(), script == 'install.sh')
+
     def test_missing_curl(self):
         with patch('curlpp.shutil.which', return_value=None), patch('builtins.print'):
             self.assertEqual(curlpp.main(['--doctor']), 1)
