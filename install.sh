@@ -7,6 +7,8 @@ case "${0##*/}" in
     *) echo 'Download the whole curl++ folder, then run ./install.sh inside it.' >&2; exit 1 ;;
 esac
 set -euo pipefail
+# Other accounts must never be able to change files that this user's shell runs.
+umask 022
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 prefix=${PREFIX:-"$HOME/.local"}
 remove=false

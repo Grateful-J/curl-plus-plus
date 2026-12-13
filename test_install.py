@@ -104,6 +104,11 @@ class InstallationTests(unittest.TestCase):
                            check=True, capture_output=True)
             self.assertEqual(self.binary.exists(), script == 'install.sh')
 
+    def test_permissions_ignore_loose_umask(self):
+        self.command('sh', '-c', 'umask 000; exec bash "$1"', 'sh', ROOT / 'install.sh')
+        for path in (self.prefix, *self.prefix.rglob('*')):
+            self.assertFalse(path.stat().st_mode & 0o022, path)
+
     def test_missing_curl(self):
         with patch('curlpp.shutil.which', return_value=None), patch('builtins.print'):
             self.assertEqual(curlpp.main(['--doctor']), 1)
