@@ -16,7 +16,8 @@ import tempfile
 import time
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
-__version__ = '0.2.0'
+__version__ = '0.3.0'
+PROGRAM = 'curl++' if Path(sys.argv[0]).name == 'curl++' else 'deadhead'
 LIMIT = 32 * 1024 * 1024
 BLOCKED = re.compile(
     r'^(?:access (?:denied|restricted)|forbidden|(?:403|429)\b|just a moment|'
@@ -246,7 +247,7 @@ def browser_path():
 def doctor():
     """Check local executables without starting a browser or making requests."""
     curl = shutil.which('curl')
-    print(f'curl++ {__version__} on {sys.platform}')
+    print(f'{PROGRAM} {__version__} on {sys.platform}')
     print(f'Python {sys.version.split()[0]}  {sys.executable}')
     print('curl  ' + (curl or 'MISSING - install curl and put it on PATH'))
     print('Headless browser  ' + (browser_path() or 'optional - install Chrome or check CHROME_BIN'))
@@ -465,7 +466,7 @@ def read_input(item, args):
             except Unavailable as exc:
                 if args.mode == 'curl':
                     raise
-                print(f'curl++: {terminal_safe(str(exc))}. Trying headless Chrome.', file=sys.stderr)
+                print(f'{PROGRAM}: {terminal_safe(str(exc))}. Trying headless Chrome.', file=sys.stderr)
         if args.mode != 'chrome':
             source, mime = render(item, path, args.timeout)
             return read_page(path, mime, source, 'headless', args)
@@ -479,8 +480,9 @@ def read_input(item, args):
 def completion(shell, parser):
     """Use the parser's flags so new switches appear in both shells."""
     flags = ' '.join(flag for action in parser._actions for flag in action.option_strings)
+    function = '_curl_plus_plus' if PROGRAM == 'curl++' else '_deadhead'
     if shell == 'bash':
-        return """_curl_plus_plus() {
+        return """%s() {
     local current="${COMP_WORDS[COMP_CWORD]}" options
     COMPREPLY=()
     case "${COMP_WORDS[COMP_CWORD-1]}" in
@@ -491,26 +493,26 @@ def completion(shell, parser):
     esac
     COMPREPLY=( $(compgen -W "$options" -- "$current") )
 }
-complete -o default -F _curl_plus_plus curl++""" % flags
+complete -o default -F %s %s""" % (function, flags, function, PROGRAM)
     specs = []
     for flag in flags.split():
         spec = {'--completion': ':shell:(bash zsh)', '--timeout': ':seconds:', '--search': ':query:',
                 '--output': ':output file:_files', '-o': ':output file:_files'}.get(flag, '')
         specs.append("'" + flag + spec + "'")
-    return """#compdef curl++
-_curl_plus_plus() {
-    _arguments %s '*:input:_files'
+    return """#compdef %(name)s
+%(function)s() {
+    _arguments %(specs)s '*:input:_files'
 }
-if [[ ${service:-} == 'curl++' ]]; then
-    _curl_plus_plus "$@"
+if [[ ${service:-} == '%(name)s' ]]; then
+    %(function)s "$@"
 else
-    compdef _curl_plus_plus curl++
-fi""" % ' '.join(specs)
+    compdef %(function)s %(name)s
+fi""" % dict(name=PROGRAM, function=function, specs=' '.join(specs))
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--version', action='version', version=f'curl++ {__version__}')
+    parser = argparse.ArgumentParser(prog=PROGRAM, description=__doc__)
+    parser.add_argument('--version', action='version', version=f'{PROGRAM} {__version__}')
     parser.add_argument('--doctor', action='store_true', help='check required and optional tools offline')
     parser.add_argument('--completion', choices=('bash', 'zsh'), help='print shell completion code')
     target = parser.add_mutually_exclusive_group()
@@ -568,10 +570,10 @@ def main(argv=None):
     except BrokenPipeError:
         return 0
     except subprocess.TimeoutExpired:
-        print('curl++: timeout. Increase --timeout to wait longer.', file=sys.stderr)
+        print(f'{PROGRAM}: timeout. Increase --timeout to wait longer.', file=sys.stderr)
         return 1
     except (OSError, ValueError) as exc:
-        print('curl++: ' + terminal_safe(str(exc)), file=sys.stderr)
+        print(f'{PROGRAM}: ' + terminal_safe(str(exc)), file=sys.stderr)
         return 1
     return 0
 

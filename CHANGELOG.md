@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Rename curl++ to Deadhead. Use `deadhead` for the CLI, `grateful-j/tap/deadhead` for Homebrew, and `deadhead` for the Python distribution.
+- Keep the `curl++` command, Bash and Zsh completions for both names, and existing saved snapshots.
+
 ## 0.2.0
 
 - Use `curl++ --search 'query'` to read a Brave Search results page in any output format. Blocked queries stay with the original provider unless you choose another one.

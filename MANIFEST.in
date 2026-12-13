@@ -1,1 +1,2 @@
+include deadhead curl++
 include SECURITY.md install.sh uninstall.sh Capture.command test_curlpp.py test_install.py
