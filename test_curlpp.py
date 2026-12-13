@@ -155,6 +155,18 @@ Content-Type: text/html
         self.assertEqual(run.call_args.args[0][-2], URL)
         self.assertNotIn(URL, curlpp.SAVE_TAB)
 
+    def test_headless_blocks_downloads(self):
+        def chrome(cmd, **kwargs):
+            profile, = [Path(arg.split('=', 1)[1]) for arg in cmd if arg.startswith('--user-data-dir=')]
+            prefs = json.loads((profile / 'Default/Preferences').read_text())
+            self.assertEqual(prefs['download_restrictions'], 3)
+            self.assertEqual(prefs['download']['default_directory'], str(profile))
+            kwargs['stdout'].write(b'<p>Rendered</p>')
+            return subprocess.CompletedProcess(cmd, 0)
+        with patch('curlpp.browser_path', return_value='chrome'), \
+                patch('curlpp.subprocess.run', side_effect=chrome):
+            self.assertEqual(self.cli('--headless', URL), 'Rendered\n')
+
     def test_wrong_archive(self):
         with patch('curlpp.chrome_tab', return_value=self.archive):
             self.assertFalse(self.cli('--chrome', 'https://example.org/different', code=1))

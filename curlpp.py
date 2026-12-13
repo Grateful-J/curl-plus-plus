@@ -213,9 +213,15 @@ def render(url, path, timeout):
     chrome = browser_path()
     if not chrome:
         raise ValueError('Set CHROME_BIN to the Chrome or Chromium executable.')
+    # Headless Chrome otherwise saves page-initiated downloads to ~/Downloads
+    # without asking. Restriction 3 blocks every download.
+    profile = path.parent / 'profile'
+    (profile / 'Default').mkdir(parents=True)
+    (profile / 'Default' / 'Preferences').write_text(json.dumps({
+        'download_restrictions': 3, 'download': {'default_directory': str(profile)}}))
     cmd = [chrome, '--headless', '--no-first-run', '--no-default-browser-check',
            '--disable-background-networking', '--disable-extensions',
-           '--user-data-dir=' + str(path.parent / 'profile'), '--dump-dom', url]
+           '--user-data-dir=' + str(profile), '--dump-dom', url]
     with path.open('wb') as out:
         result = subprocess.run(cmd, stdout=out, stderr=subprocess.PIPE, timeout=timeout)
     if result.returncode:
