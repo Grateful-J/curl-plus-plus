@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -181,6 +182,13 @@ Content-Type: text/html
         with patch('curlpp.chrome_tab', return_value=self.archive):
             self.assertFalse(self.cli('--chrome', 'https://example.org/different', code=1))
         self.assertIn('differs', self.error)
+
+    def test_many_unclosed_tags(self):
+        # A backtracking search takes minutes on this input.
+        self.file.write_text('<a' * 500_000)
+        start = time.monotonic()
+        self.cli(self.file)
+        self.assertLess(time.monotonic() - start, 10)
 
     def test_control_codes(self):
         self.assertEqual(curlpp.terminal_safe('a\x1bb\x9bc\n'), 'abc\n')

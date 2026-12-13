@@ -350,7 +350,7 @@ def read_page(path, mime, source, method, args):
     page = Page()
     kind = mime.split(';')[0].strip().lower()
     if kind in ('text/html', 'application/xhtml+xml') or (
-            not kind and re.search(r'<[a-zA-Z][^>]*>', content)):
+            not kind and re.search(r'<[a-zA-Z][^<>]*>', content)):
         page.feed(content)
         page.close()
         text = '\n'.join(page.lines)
