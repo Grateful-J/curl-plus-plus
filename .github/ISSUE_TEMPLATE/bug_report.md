@@ -14,7 +14,7 @@ Describe what you expected and what you saw instead.
 Share the smallest command that reproduces the issue. Include a public URL or a short HTML example if possible.
 
 ```sh
-./curl++ 'https://example.com/'
+./deadhead 'https://example.com/'
 ```
 
 ## Environment

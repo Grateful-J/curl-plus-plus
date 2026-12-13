@@ -1,14 +1,14 @@
-# Contributing to curl++
+# Contributing to Deadhead
 
 ## Report a problem
 
-[Open an issue](https://github.com/Grateful-J/curl-plus-plus/issues/new/choose) with a minimal example, the command you ran, and the expected and actual output. A short HTML snippet is often enough to reproduce a parsing bug.
+[Open an issue](https://github.com/Grateful-J/deadhead/issues/new/choose) with a minimal example, the command you ran, and the expected and actual output. A short HTML snippet is often enough to reproduce a parsing bug.
 
 Issues and pull requests are public. Remove cookies, tokens, private URLs, account details, and signed-in page content. Keep local snapshots in the ignored `captures/` directory.
 
 ## Make a change
 
-Fork the repository, create a branch from `dev`, and keep the change focused. Open the pull request against `dev`. `main` holds released code and accepts changes only through pull requests with passing tests. The CLI lives in `curlpp.py`. The `curl++` executable points to that file. The macOS launcher is `Capture.command`.
+Fork the repository, create a branch from `dev`, and keep the change focused. Open the pull request against `dev`. `main` holds released code and accepts changes only through pull requests with passing tests. The CLI lives in `curlpp.py`. The `deadhead` executable points to that file. The macOS launcher is `Capture.command`.
 
 Use Python 3.9 or newer. Run these checks from the repository root.
 
@@ -17,7 +17,7 @@ python3 -m unittest -v
 bash -n Capture.command
 bash -n install.sh
 bash -n uninstall.sh
-printf '<p>Hello from curl++</p>' | ./curl++ -
+printf '<p>Hello from deadhead</p>' | ./deadhead -
 ```
 
 The tests run offline. For a new behavior, add a case to `test_curlpp.py` using a small fixture or mocked response. Keep page output on stdout and diagnostics on stderr so shell pipelines continue to work.
@@ -33,4 +33,4 @@ In your pull request, explain the change and how you tested it. If a command or 
 5. Create a draft GitHub release for the tag. Attach the wheel, source archive, and a `SHA256SUMS` file, then publish it. Published files can't be replaced.
 6. Fast-forward `dev` to `main`.
 
-Update the [Homebrew formula](https://github.com/Grateful-J/homebrew-tap/blob/main/Formula/curl-plus-plus.rb) to use the published source archive and checksum. Verify with `brew test grateful-j/tap/curl-plus-plus`.
+Update the [Homebrew formula](https://github.com/Grateful-J/homebrew-tap/blob/main/Formula/deadhead.rb) to use the published source archive and checksum. Verify with `brew test grateful-j/tap/deadhead`.

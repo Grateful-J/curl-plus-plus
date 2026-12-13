@@ -8,4 +8,4 @@ case "$url" in
     https://*|http://*) ;;
     *) printf 'Copy the whole address from your browser, starting with https://, and try again.\n' >&2; exit 1 ;;
 esac
-./curl++ --auto --save -- "$url"
+./deadhead --auto --save -- "$url"

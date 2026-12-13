@@ -63,6 +63,24 @@ Content-Type: text/html
         self.error = err.getvalue()
         return out.getvalue()
 
+    def test_command_names_and_snapshot_compatibility(self):
+        root = Path(__file__).resolve().parent
+        for name in ('deadhead', 'curl++'):
+            command = root / name
+            def run(*args, stdin=None):
+                return subprocess.run([command, *args], text=True, input=stdin, cwd=self.root,
+                                      check=True, capture_output=True).stdout
+            with self.subTest(name=name):
+                self.assertEqual(run('--version'), f'{name} {curlpp.__version__}\n')
+                self.assertIn('usage: ' + name, run('--help'))
+                self.assertTrue(run('--doctor').startswith(name + ' '))
+                self.assertIn('#compdef ' + name, run('--completion', 'zsh'))
+                self.assertTrue(run('--completion', 'bash').strip().endswith(' ' + name))
+        subprocess.run([root / 'curl++', '--save', '-'], input='<p>Saved</p>', text=True,
+                       cwd=self.root, check=True, capture_output=True)
+        self.assertEqual(subprocess.check_output([root / 'deadhead', '--offline', '-'],
+                                                 cwd=self.root, text=True), 'Saved\n')
+
     def test_terminal_text(self):
         text = self.cli(self.file)
         self.assertTrue(text.startswith('Station news\n'))

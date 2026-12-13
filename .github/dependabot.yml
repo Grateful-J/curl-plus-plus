@@ -1,4 +1,4 @@
-# curl++ has no Python dependencies, so only the actions used by CI need updates.
+# Deadhead has no Python dependencies, so only the actions used by CI need updates.
 version: 2
 updates:
   - package-ecosystem: github-actions

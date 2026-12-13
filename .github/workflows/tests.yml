@@ -39,10 +39,11 @@ jobs:
           bash -n Capture.command
           bash -n install.sh
           bash -n uninstall.sh
-          ./curl++ --help
+          ./deadhead --help
+          ./deadhead --version
           ./curl++ --version
-          ./curl++ --doctor
-          printf '<p>Hello from curl++</p>' | ./curl++ - | grep -Fx 'Hello from curl++'
+          ./deadhead --doctor
+          printf '<p>Hello from deadhead</p>' | ./deadhead - | grep -Fx 'Hello from deadhead'
       - name: Lint shell scripts
         if: matrix.os == 'ubuntu-latest'
         run: shellcheck install.sh uninstall.sh Capture.command
@@ -51,5 +52,6 @@ jobs:
         run: |
           python3 -m pip install --no-deps .
           cd "$RUNNER_TEMP"
+          deadhead --version
           curl++ --version
-          printf '<p>Installed</p>' | curl++ - | grep -Fx Installed
+          printf '<p>Installed</p>' | deadhead - | grep -Fx Installed

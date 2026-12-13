@@ -20,7 +20,7 @@ class InstallationTests(unittest.TestCase):
         self.home = Path(tmp.name) / 'test home'
         self.home.mkdir()
         self.prefix = self.home / '.local'
-        self.binary = self.prefix / 'bin/curl++'
+        self.binary = self.prefix / 'bin/deadhead'
         self.env = dict(os.environ, HOME=str(self.home))
         self.env.pop('PREFIX', None)
 
@@ -40,13 +40,38 @@ class InstallationTests(unittest.TestCase):
         self.install()
         self.install()
         self.env['PATH'] = str(self.binary.parent) + os.pathsep + self.env['PATH']
+        self.assertEqual(self.command('deadhead', '--version').strip(), 'deadhead ' + curlpp.__version__)
         self.assertEqual(self.command('curl++', '--version').strip(), 'curl++ ' + curlpp.__version__)
         self.assertIn('Python', self.command('curl++', '--doctor'))
         self.assertEqual(self.command('curl++', '--save', '-', input='<p>OK</p>'), 'OK\n')
         self.uninstall()
         self.uninstall()
         self.assertFalse(self.binary.exists())
+        self.assertFalse((self.prefix / 'bin/curl++').exists())
         self.assertTrue(list((self.home / 'captures').glob('*.txt')))
+
+    def test_upgrade_legacy_manifest(self):
+        old = self.prefix / 'bin/curl++'
+        old.parent.mkdir(parents=True)
+        old.write_text('old version')
+        manifest = self.prefix / 'share/curl-plus-plus/install.cksum'
+        manifest.parent.mkdir(parents=True)
+        checksum = self.command('cksum', input=old.read_text()).strip()
+        manifest.write_text(checksum + ' bin/curl++\n')
+        self.install()
+        self.assertEqual(old.read_bytes(), self.binary.read_bytes())
+        self.assertEqual(self.command(old, '--version').strip(), 'curl++ ' + curlpp.__version__)
+        self.uninstall()
+        self.assertFalse(old.exists())
+        self.assertFalse(self.binary.exists())
+
+    def test_legacy_collision_leaves_deadhead_uninstalled(self):
+        old = self.prefix / 'bin/curl++'
+        old.parent.mkdir(parents=True)
+        old.write_text('other program')
+        self.install(ok=False)
+        self.assertFalse(self.binary.exists())
+        self.assertEqual(old.read_text(), 'other program')
 
     def test_protect_existing_files_and_modified_install(self):
         self.binary.parent.mkdir(parents=True)
@@ -64,12 +89,12 @@ class InstallationTests(unittest.TestCase):
         prefix = self.home / 'tools'
         self.install('--prefix', prefix)
         self.assertFalse(self.binary.exists())
-        script = prefix / 'share/bash-completion/completions/curl++'
+        script = prefix / 'share/bash-completion/completions/deadhead'
         matches = self.command('bash', '-c', """
             source "$1"
-            COMP_WORDS=(curl++ --hea)
+            COMP_WORDS=(deadhead --hea)
             COMP_CWORD=1
-            _curl_plus_plus
+            _deadhead
             echo "${COMPREPLY[@]}"
         """, 'bash', script)
         self.assertEqual(matches.strip(), '--headless')
@@ -84,9 +109,12 @@ class InstallationTests(unittest.TestCase):
             autoload -Uz compinit
             compinit -i -D
             [[ ${_comps[curl++]} = _curl++ ]] || exit 1
+            [[ ${_comps[deadhead]} = _deadhead ]] || exit 1
             _arguments() { [[ "$*" == *--headless* ]] }
             service=curl++
             _curl++
+            service=deadhead
+            _deadhead
         """)
 
     def test_piped_script_ignores_current_directory(self):
@@ -139,7 +167,7 @@ class InstallationTests(unittest.TestCase):
             step, = [line for line in self.install().splitlines() if line.startswith('    echo')]
             self.command(shell, *args, step)
             profile = self.home / step.split('~/')[-1]
-            found = self.command(shell, *args, 'PATH=/usr/bin:/bin; . "$1"; command -v curl++', shell, profile)
+            found = self.command(shell, *args, 'PATH=/usr/bin:/bin; . "$1"; command -v deadhead', shell, profile)
             self.assertEqual(found.strip(), str(self.binary))
 
     def test_explain_missing_requirements(self):
