@@ -21,3 +21,9 @@ printf '<p>Hello from curl++</p>' | ./curl++ -
 The tests run offline. For a new behavior, add a case to `test_curlpp.py` using a small fixture or mocked response. Keep page output on stdout and diagnostics on stderr so shell pipelines continue to work.
 
 In your pull request, explain the change and how you tested it. If a command or flag changed, update the README and CLI help together.
+
+## Packaging a release
+
+The CLI and wheel both use `__version__` in `curlpp.py`. Update that value, the pipx URL in the README, and the release notes together. Run the checks above. The installation tests exercise a temporary home directory.
+
+With the Python `build` package installed, run `python3 -m build` from a clean checkout. Verify the wheel with pipx. For a tagged release, attach the wheel, source archive, and their SHA-256 checksums to the matching GitHub release. Update the [Homebrew formula](https://github.com/Grateful-J/homebrew-tap/blob/main/Formula/curl-plus-plus.rb) to use the published source archive and checksum. Verify with `brew test grateful-j/tap/curl-plus-plus`.
