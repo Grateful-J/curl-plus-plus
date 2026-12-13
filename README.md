@@ -49,7 +49,7 @@ The first command prints the page and saves a copy in `./captures/`. The second 
 
 ## Use with agents
 
-Copy this section into your project's `AGENTS.md`. If curl++ lives in another directory, run `echo "$PWD/curl++"` in the curl++ directory and substitute the printed path for `./curl++`.
+This repo includes an [AGENTS.md](AGENTS.md). To use curl++ in another project, copy the block below into that project's `AGENTS.md`. Run `echo "$PWD/curl++"` in the curl++ directory and substitute the printed path for `./curl++`.
 
 ```md
 ## Reading webpages
