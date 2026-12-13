@@ -15,6 +15,7 @@ import tempfile
 import time
 from urllib.parse import urljoin, urlsplit
 
+__version__ = '0.1.0'
 LIMIT = 32 * 1024 * 1024
 BLOCKED = re.compile(
     r'^(?:access (?:denied|restricted)|forbidden|(?:403|429)\b|just a moment|'
@@ -181,11 +182,36 @@ def fetch(url, path, timeout):
     return final, mime
 
 
+def browser_path():
+    override = os.environ.get('CHROME_BIN')
+    if override:
+        return shutil.which(os.path.expanduser(override))
+    for name in ('google-chrome', 'chromium', 'chromium-browser', 'google-chrome-stable',
+                 '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+                 '/Applications/Chromium.app/Contents/MacOS/Chromium'):
+        path = shutil.which(name)
+        if path:
+            return path
+    return None
+
+
+def doctor():
+    """Check local executables without starting a browser or making requests."""
+    curl = shutil.which('curl')
+    print(f'curl++ {__version__} on {sys.platform}')
+    print(f'Python {sys.version.split()[0]}  {sys.executable}')
+    print('curl  ' + (curl or 'MISSING - install curl and put it on PATH'))
+    print('Headless browser  ' + (browser_path() or 'optional - install Chrome or check CHROME_BIN'))
+    print('PDF reader  ' + (shutil.which('pdftotext') or 'optional - install Poppler for PDFs'))
+    if sys.version_info < (3, 9):
+        print('Python 3.9 or newer is required.')
+        return 1
+    return 0 if curl else 1
+
+
 def render(url, path, timeout):
-    chrome = (os.getenv('CHROME_BIN') or shutil.which('google-chrome') or
-              shutil.which('chromium') or
-              '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-    if not Path(chrome).is_file():
+    chrome = browser_path()
+    if not chrome:
         raise ValueError('Set CHROME_BIN to the Chrome or Chromium executable.')
     cmd = [chrome, '--headless', '--no-first-run', '--no-default-browser-check',
            '--disable-background-networking', '--disable-extensions',
@@ -395,8 +421,43 @@ def read_input(item, args):
         return read_page(archive, '', item, 'chrome', args)
 
 
+def completion(shell, parser):
+    """Use the parser's flags so new switches appear in both shells."""
+    flags = ' '.join(flag for action in parser._actions for flag in action.option_strings)
+    if shell == 'bash':
+        return """_curl_plus_plus() {
+    local current="${COMP_WORDS[COMP_CWORD]}" options
+    COMPREPLY=()
+    case "${COMP_WORDS[COMP_CWORD-1]}" in
+        --completion) options='bash zsh' ;;
+        --output|-o|--timeout|--) return 0 ;;
+        *) [[ $current == -* ]] || return 0
+           options='%s' ;;
+    esac
+    COMPREPLY=( $(compgen -W "$options" -- "$current") )
+}
+complete -o default -F _curl_plus_plus curl++""" % flags
+    specs = []
+    for flag in flags.split():
+        spec = {'--completion': ':shell:(bash zsh)', '--timeout': ':seconds:',
+                '--output': ':output file:_files', '-o': ':output file:_files'}.get(flag, '')
+        specs.append("'" + flag + spec + "'")
+    return """#compdef curl++
+_curl_plus_plus() {
+    _arguments %s '*:input:_files'
+}
+if [[ ${service:-} == 'curl++' ]]; then
+    _curl_plus_plus "$@"
+else
+    compdef _curl_plus_plus curl++
+fi""" % ' '.join(specs)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--version', action='version', version=f'curl++ {__version__}')
+    parser.add_argument('--doctor', action='store_true', help='check required and optional tools offline')
+    parser.add_argument('--completion', choices=('bash', 'zsh'), help='print shell completion code')
     parser.add_argument('input', metavar='URL', nargs='?', help='URL, local file, or - for stdin')
     mode = parser.add_mutually_exclusive_group()
     for flag, help_text in [
@@ -417,6 +478,11 @@ def main(argv=None):
     files.add_argument('--save', action='store_true', help='also update the local copy in ./captures/')
     parser.add_argument('--timeout', type=int, default=45, help='seconds per command (default: 45)')
     args = parser.parse_args(argv)
+    if args.doctor:
+        return doctor()
+    if args.completion:
+        print(completion(args.completion, parser))
+        return 0
     if args.timeout < 1:
         parser.error('timeout must be positive')
     if not args.input and sys.stdin.isatty():
