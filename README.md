@@ -52,7 +52,7 @@ brew install grateful-j/tap/curl-plus-plus
 **pipx** with the GitHub release wheel
 
 ```sh
-pipx install https://github.com/Grateful-J/curl-plus-plus/releases/download/v0.1.0/curl_plus_plus-0.1.0-py3-none-any.whl
+pipx install https://github.com/Grateful-J/curl-plus-plus/releases/download/v0.1.1/curl_plus_plus-0.1.1-py3-none-any.whl
 ```
 
 curl++ is not published on PyPI. A package with this name there is not from this project. Each [release](https://github.com/Grateful-J/curl-plus-plus/releases) lists SHA-256 checksums.

@@ -16,7 +16,7 @@ import tempfile
 import time
 from urllib.parse import urljoin, urlsplit
 
-__version__ = '0.1.0'
+__version__ = '0.1.1'
 LIMIT = 32 * 1024 * 1024
 BLOCKED = re.compile(
     r'^(?:access (?:denied|restricted)|forbidden|(?:403|429)\b|just a moment|'
