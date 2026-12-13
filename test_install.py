@@ -131,6 +131,28 @@ class InstallationTests(unittest.TestCase):
         self.assertFalse(self.prefix.exists())
         self.install('--prefix', self.home / 'shared')
 
+    def test_printed_path_step_works(self):
+        for shell, args in (('bash', ('-c',)), ('zsh', ('-f', '-c'))):
+            if not shutil.which(shell):
+                continue
+            self.env['SHELL'] = '/bin/' + shell
+            step, = [line for line in self.install().splitlines() if line.startswith('    echo')]
+            self.command(shell, *args, step)
+            profile = self.home / step.split('~/')[-1]
+            found = self.command(shell, *args, 'PATH=/usr/bin:/bin; . "$1"; command -v curl++', shell, profile)
+            self.assertEqual(found.strip(), str(self.binary))
+
+    def test_explain_missing_requirements(self):
+        stub = self.home / 'stub'
+        stub.mkdir()
+        (stub / 'python3').write_text('#!/bin/sh\nexit 1\n')
+        (stub / 'python3').chmod(0o755)
+        self.env['PATH'] = f"{stub}{os.pathsep}{self.env['PATH']}"
+        result = subprocess.run(['bash', ROOT / 'install.sh'], env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Nothing was installed', result.stderr)
+        self.assertIn('not installed', self.uninstall())
+
     def test_missing_curl(self):
         with patch('curlpp.shutil.which', return_value=None), patch('builtins.print'):
             self.assertEqual(curlpp.main(['--doctor']), 1)
