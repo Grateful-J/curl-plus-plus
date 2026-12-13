@@ -109,6 +109,18 @@ class InstallationTests(unittest.TestCase):
         for path in (self.prefix, *self.prefix.rglob('*')):
             self.assertFalse(path.stat().st_mode & 0o022, path)
 
+    @unittest.skipIf(os.geteuid() == 0, 'root ignores directory permissions')
+    def test_retry_after_interrupted_install(self):
+        locked = self.prefix / 'share/zsh/site-functions'
+        locked.mkdir(parents=True)
+        for finish in (self.install, self.uninstall):
+            locked.chmod(0o500)
+            self.install(ok=False)
+            locked.chmod(0o700)
+            finish()
+            self.assertEqual(self.binary.exists(), finish == self.install)
+            self.uninstall()
+
     def test_missing_curl(self):
         with patch('curlpp.shutil.which', return_value=None), patch('builtins.print'):
             self.assertEqual(curlpp.main(['--doctor']), 1)

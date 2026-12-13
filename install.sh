@@ -50,7 +50,9 @@ if ! python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
     exit 1
 fi
 python3 -I "$root/curlpp.py" --doctor
-stage=$(mktemp -d "${TMPDIR:-/tmp}/curlpp-install.XXXXXXXX")
+mkdir -p "$(dirname "$manifest")"
+# Stage on the destination disk so each move replaces a file in one step.
+stage=$(mktemp -d "$(dirname "$manifest")/stage.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 for path in "${paths[@]}"; do
     mkdir -p "$stage/$(dirname "$path")" "$prefix/$(dirname "$path")"
@@ -58,11 +60,14 @@ done
 install -m 755 "$root/curlpp.py" "$stage/${paths[0]}"
 python3 -I "$root/curlpp.py" --completion bash > "$stage/${paths[1]}"
 python3 -I "$root/curlpp.py" --completion zsh > "$stage/${paths[2]}"
-mkdir -p "$(dirname "$manifest")"
 for path in "${paths[@]}"; do
     echo "$(cksum < "$stage/$path") $path" >> "$stage/install.cksum"
-    mv -f "$stage/$path" "$prefix/$path"
 done
+# Record old and new checksums first, so an interrupted run can be repeated or removed.
+cp "$stage/install.cksum" "$stage/pending"
+if [[ -f $manifest ]]; then cat "$manifest" >> "$stage/pending"; fi
+mv -f "$stage/pending" "$manifest"
+for path in "${paths[@]}"; do mv -f "$stage/$path" "$prefix/$path"; done
 mv -f "$stage/install.cksum" "$manifest"
 echo "Installed $prefix/bin/curl++ and Bash and Zsh completions."
 case ":${PATH}:" in
