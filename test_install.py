@@ -1,0 +1,100 @@
+"""Offline tests for the CLI and per-user installation."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import curlpp
+
+
+ROOT = Path(__file__).resolve().parent
+
+
+class InstallationTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / 'test home'
+        self.home.mkdir()
+        self.prefix = self.home / '.local'
+        self.binary = self.prefix / 'bin/curl++'
+        self.env = dict(os.environ, HOME=str(self.home))
+        self.env.pop('PREFIX', None)
+
+    def command(self, *args, ok=True, **kwargs):
+        result = subprocess.run(args, cwd=self.home, env=self.env, text=True,
+                                capture_output=True, **kwargs)
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        return result.stdout
+
+    def install(self, *args, **kwargs):
+        return self.command('bash', ROOT / 'install.sh', *args, **kwargs)
+
+    def uninstall(self, *args, **kwargs):
+        return self.command('bash', ROOT / 'uninstall.sh', *args, **kwargs)
+
+    def test_install_upgrade_and_remove(self):
+        self.install()
+        self.install()
+        self.env['PATH'] = str(self.binary.parent) + os.pathsep + self.env['PATH']
+        self.assertEqual(self.command('curl++', '--version').strip(), 'curl++ ' + curlpp.__version__)
+        self.assertIn('Python', self.command('curl++', '--doctor'))
+        self.assertEqual(self.command('curl++', '--save', '-', input='<p>OK</p>'), 'OK\n')
+        self.uninstall()
+        self.uninstall()
+        self.assertFalse(self.binary.exists())
+        self.assertTrue(list((self.home / 'captures').glob('*.txt')))
+
+    def test_protect_existing_files_and_modified_install(self):
+        self.binary.parent.mkdir(parents=True)
+        self.binary.write_text('another program')
+        self.install(ok=False)
+        self.uninstall(ok=False)
+        self.assertEqual(self.binary.read_text(), 'another program')
+        self.binary.unlink()
+        self.install()
+        self.binary.write_text('locally modified')
+        self.uninstall(ok=False)
+        self.assertEqual(self.binary.read_text(), 'locally modified')
+
+    def test_custom_prefix_and_bash_completion(self):
+        prefix = self.home / 'tools'
+        self.install('--prefix', prefix)
+        self.assertFalse(self.binary.exists())
+        script = prefix / 'share/bash-completion/completions/curl++'
+        matches = self.command('bash', '-c', """
+            source "$1"
+            COMP_WORDS=(curl++ --hea)
+            COMP_CWORD=1
+            _curl_plus_plus
+            echo "${COMPREPLY[@]}"
+        """, 'bash', script)
+        self.assertEqual(matches.strip(), '--headless')
+        self.uninstall('--prefix', prefix)
+        self.assertFalse(script.exists())
+
+    @unittest.skipUnless(shutil.which('zsh'), 'zsh unavailable')
+    def test_zsh_completion(self):
+        self.install()
+        self.command('zsh', '-f', '-c', """
+            fpath=("$HOME/.local/share/zsh/site-functions" $fpath)
+            autoload -Uz compinit
+            compinit -i -D
+            [[ ${_comps[curl++]} = _curl++ ]] || exit 1
+            _arguments() { [[ "$*" == *--headless* ]] }
+            service=curl++
+            _curl++
+        """)
+
+    def test_missing_curl(self):
+        with patch('curlpp.shutil.which', return_value=None), patch('builtins.print'):
+            self.assertEqual(curlpp.main(['--doctor']), 1)
+
+    def test_missing_optional_browser(self):
+        with patch.dict(os.environ, CHROME_BIN=str(self.home / 'missing')):
+            self.assertIsNone(curlpp.browser_path())
+            with patch('builtins.print'):
+                self.assertEqual(curlpp.main(['--doctor']), 0)

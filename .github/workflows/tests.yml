@@ -37,5 +37,16 @@ jobs:
         shell: bash
         run: |
           bash -n Capture.command
+          bash -n install.sh
+          bash -n uninstall.sh
           ./curl++ --help
+          ./curl++ --version
+          ./curl++ --doctor
           printf '<p>Hello from curl++</p>' | ./curl++ - | grep -Fx 'Hello from curl++'
+      - name: Check Python packaging
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python3 -m pip install --no-deps .
+          cd "$RUNNER_TEMP"
+          curl++ --version
+          printf '<p>Installed</p>' | curl++ - | grep -Fx Installed

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Install a standalone copy and completion scripts without changing shell profiles.
+set -euo pipefail
+root=$(cd "$(dirname "$0")" && pwd)
+prefix=${PREFIX:-"$HOME/.local"}
+remove=false
+if [[ ${1:-} == --uninstall ]]; then remove=true; shift; fi
+if [[ ${1:-} == --prefix && $# == 2 ]]; then prefix=$2; shift 2; fi
+if [[ $# != 0 || $prefix != /* || $prefix == / ]]; then
+    echo "Usage: $0 [--prefix /absolute/path]" >&2
+    exit 2
+fi
+
+paths=(bin/curl++ share/bash-completion/completions/curl++ share/zsh/site-functions/_curl++)
+manifest="$prefix/share/curl-plus-plus/install.cksum"
+if [[ -L $manifest || ( -e $manifest && ! -f $manifest ) ]]; then
+    echo "Unexpected installation manifest at $manifest" >&2
+    exit 1
+fi
+
+# Preflight every destination before changing any of them.
+for path in "${paths[@]}"; do
+    target="$prefix/$path"
+    if [[ -L $target || -e $target ]]; then
+        if [[ -L $target || ! -f $target || ! -f $manifest ]] ||
+            ! grep -Fxq "$(cksum < "$target") $path" "$manifest"; then
+            echo "Refusing to change an unrelated or modified file: $target" >&2
+            exit 1
+        fi
+    fi
+done
+
+if $remove; then
+    for path in "${paths[@]}"; do rm -f "$prefix/$path"; done
+    rm -f "$manifest"
+    echo "Removed curl++ from $prefix. Saved pages are unchanged."
+    exit 0
+fi
+
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
+    echo 'Install Python 3.9 or newer and make python3 available on PATH.' >&2
+    exit 1
+fi
+python3 "$root/curlpp.py" --doctor
+stage=$(mktemp -d "${TMPDIR:-/tmp}/curlpp-install.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+for path in "${paths[@]}"; do
+    mkdir -p "$stage/$(dirname "$path")" "$prefix/$(dirname "$path")"
+done
+install -m 755 "$root/curlpp.py" "$stage/${paths[0]}"
+python3 "$root/curlpp.py" --completion bash > "$stage/${paths[1]}"
+python3 "$root/curlpp.py" --completion zsh > "$stage/${paths[2]}"
+mkdir -p "$(dirname "$manifest")"
+for path in "${paths[@]}"; do
+    echo "$(cksum < "$stage/$path") $path" >> "$stage/install.cksum"
+    mv -f "$stage/$path" "$prefix/$path"
+done
+mv -f "$stage/install.cksum" "$manifest"
+echo "Installed $prefix/bin/curl++ and Bash and Zsh completions."
+case ":${PATH}:" in
+    *:"$prefix/bin":*) ;;
+    *) printf 'Add the command to PATH with: export PATH=%q:"$PATH"\n' "$prefix/bin" ;;
+esac

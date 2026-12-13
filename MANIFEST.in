@@ -1,0 +1,1 @@
+include install.sh uninstall.sh Capture.command test_curlpp.py test_install.py
