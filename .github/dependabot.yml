@@ -1,0 +1,14 @@
+# curl++ has no Python dependencies, so only the actions used by CI need updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    # Give a bad release time to be caught before it is proposed here.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
