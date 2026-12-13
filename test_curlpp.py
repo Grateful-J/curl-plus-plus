@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -78,6 +79,15 @@ Content-Type: text/html
         self.assertEqual(record['text'], 'café')
         self.assertEqual(record['url'], 'https://example.org/new')
         self.assertEqual(record['method'], 'curl')
+
+    def test_decompressed_size_limit(self):
+        writer = [sys.executable, '-c', 'import sys\nwith open(sys.argv[1], "wb") as f: f.write(bytes(4096))']
+        run = subprocess.run
+        def curl(cmd, **kwargs):
+            return run(writer + [cmd[cmd.index('--output') + 1]], **kwargs)
+        with patch('curlpp.LIMIT', 1024), patch('curlpp.subprocess.run', side_effect=curl):
+            self.assertFalse(self.cli('--curl', URL, code=1))
+        self.assertIn('exceeds 32 MiB', self.error)
 
     def test_auto_fallback(self):
         response = subprocess.CompletedProcess([], 0, f'403\n{URL}\ntext/html')

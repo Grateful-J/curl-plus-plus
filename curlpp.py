@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -164,6 +165,10 @@ class Page(HTMLParser):
         return [{'label': label, 'url': url} for url, label in found.items()]
 
 
+def limit_file_size():
+    resource.setrlimit(resource.RLIMIT_FSIZE, (LIMIT, LIMIT))
+
+
 def fetch(url, path, timeout):
     # Disable curlrc, URL globbing and non-web redirects. Never execute a shell.
     cmd = ['curl', '--disable', '--globoff', '--silent', '--show-error',
@@ -171,8 +176,11 @@ def fetch(url, path, timeout):
            '--max-time', str(timeout), '--max-filesize', str(LIMIT), '--compressed',
            '--output', str(path), '--write-out', '%{response_code}\n%{url_effective}\n%{content_type}',
            '--', url]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    # --max-filesize counts compressed bytes, so also cap what curl may write.
+    result = subprocess.run(cmd, capture_output=True, text=True, preexec_fn=limit_file_size)
     if result.returncode:
+        if path.exists() and path.stat().st_size >= LIMIT:
+            raise ValueError('Response exceeds 32 MiB.')
         error = Unavailable if result.returncode in (52, 56, 92) else ValueError
         raise error(result.stderr.strip() or 'curl failed')
     status, final, mime = result.stdout.split('\n', 2)
