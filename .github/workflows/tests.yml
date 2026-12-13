@@ -43,6 +43,9 @@ jobs:
           ./curl++ --version
           ./curl++ --doctor
           printf '<p>Hello from curl++</p>' | ./curl++ - | grep -Fx 'Hello from curl++'
+      - name: Lint shell scripts
+        if: matrix.os == 'ubuntu-latest'
+        run: shellcheck install.sh uninstall.sh Capture.command
       - name: Check Python packaging
         if: matrix.os == 'ubuntu-latest'
         run: |

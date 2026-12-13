@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,7 @@ import tempfile
 import time
 from urllib.parse import urljoin, urlsplit
 
-__version__ = '0.1.0'
+__version__ = '0.1.1'
 LIMIT = 32 * 1024 * 1024
 BLOCKED = re.compile(
     r'^(?:access (?:denied|restricted)|forbidden|(?:403|429)\b|just a moment|'
@@ -164,6 +165,10 @@ class Page(HTMLParser):
         return [{'label': label, 'url': url} for url, label in found.items()]
 
 
+def limit_file_size():
+    resource.setrlimit(resource.RLIMIT_FSIZE, (LIMIT, LIMIT))
+
+
 def fetch(url, path, timeout):
     # Disable curlrc, URL globbing and non-web redirects. Never execute a shell.
     cmd = ['curl', '--disable', '--globoff', '--silent', '--show-error',
@@ -171,8 +176,11 @@ def fetch(url, path, timeout):
            '--max-time', str(timeout), '--max-filesize', str(LIMIT), '--compressed',
            '--output', str(path), '--write-out', '%{response_code}\n%{url_effective}\n%{content_type}',
            '--', url]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    # --max-filesize counts compressed bytes, so also cap what curl may write.
+    result = subprocess.run(cmd, capture_output=True, text=True, preexec_fn=limit_file_size)
     if result.returncode:
+        if path.exists() and path.stat().st_size >= LIMIT:
+            raise ValueError('Response exceeds 32 MiB.')
         error = Unavailable if result.returncode in (52, 56, 92) else ValueError
         raise error(result.stderr.strip() or 'curl failed')
     status, final, mime = result.stdout.split('\n', 2)
@@ -213,9 +221,15 @@ def render(url, path, timeout):
     chrome = browser_path()
     if not chrome:
         raise ValueError('Set CHROME_BIN to the Chrome or Chromium executable.')
+    # Headless Chrome otherwise saves page-initiated downloads to ~/Downloads
+    # without asking. Restriction 3 blocks every download.
+    profile = path.parent / 'profile'
+    (profile / 'Default').mkdir(parents=True)
+    (profile / 'Default' / 'Preferences').write_text(json.dumps({
+        'download_restrictions': 3, 'download': {'default_directory': str(profile)}}))
     cmd = [chrome, '--headless', '--no-first-run', '--no-default-browser-check',
            '--disable-background-networking', '--disable-extensions',
-           '--user-data-dir=' + str(path.parent / 'profile'), '--dump-dom', url]
+           '--user-data-dir=' + str(profile), '--dump-dom', url]
     with path.open('wb') as out:
         result = subprocess.run(cmd, stdout=out, stderr=subprocess.PIPE, timeout=timeout)
     if result.returncode:
@@ -336,7 +350,7 @@ def read_page(path, mime, source, method, args):
     page = Page()
     kind = mime.split(';')[0].strip().lower()
     if kind in ('text/html', 'application/xhtml+xml') or (
-            not kind and re.search(r'<[a-zA-Z][^>]*>', content)):
+            not kind and re.search(r'<[a-zA-Z][^<>]*>', content)):
         page.feed(content)
         page.close()
         text = '\n'.join(page.lines)
@@ -492,6 +506,8 @@ def main(argv=None):
         parser.error('a URL or file is required')
     try:
         result = read_input(args.input, args)
+        if not args.html:
+            result = terminal_safe(result)
         if result and not result.endswith('\n'):
             result += '\n'
         if args.save and args.mode != 'offline':

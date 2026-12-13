@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1
+
+Security fixes and a simpler install. Everyone should update.
+
+- Block downloads in headless Chrome. A page could previously save a file to `~/Downloads` without asking.
+- Stop responses that expand past 32 MiB when decompressed.
+- Remove terminal control codes from text, links, and JSON sent to a file or pipe.
+- Run the installer only from its own folder, and keep installed files writable only by their owner.
+- Refuse `sudo` for a personal install. Let an interrupted install be repeated or removed.
+- Print the exact step that puts curl++ on PATH, and explain how to get missing tools.
+- Add a beginner's install guide and a private way to report security problems.
+
 ## 0.1.0
 
 First public release for macOS and Linux.

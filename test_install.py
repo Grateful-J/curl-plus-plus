@@ -89,6 +89,70 @@ class InstallationTests(unittest.TestCase):
             _curl++
         """)
 
+    def test_piped_script_ignores_current_directory(self):
+        for name in ('curlpp.py', 'install.sh'):
+            (self.home / name).write_text('touch ran\nopen("ran", "w")')
+        for script in ('install.sh', 'uninstall.sh'):
+            self.command('bash', input=(ROOT / script).read_text(), ok=False)
+        self.assertFalse((self.home / 'ran').exists())
+        self.assertFalse(self.prefix.exists())
+
+    def test_cdpath_and_plain_sh(self):
+        self.env['CDPATH'] = str(ROOT.parent)
+        for script in ('install.sh', 'uninstall.sh'):
+            subprocess.run(['sh', f'{ROOT.name}/{script}'], cwd=ROOT.parent, env=self.env,
+                           check=True, capture_output=True)
+            self.assertEqual(self.binary.exists(), script == 'install.sh')
+
+    def test_permissions_ignore_loose_umask(self):
+        self.command('sh', '-c', 'umask 000; exec bash "$1"', 'sh', ROOT / 'install.sh')
+        for path in (self.prefix, *self.prefix.rglob('*')):
+            self.assertFalse(path.stat().st_mode & 0o022, path)
+
+    @unittest.skipIf(os.geteuid() == 0, 'root ignores directory permissions')
+    def test_retry_after_interrupted_install(self):
+        locked = self.prefix / 'share/zsh/site-functions'
+        locked.mkdir(parents=True)
+        for finish in (self.install, self.uninstall):
+            locked.chmod(0o500)
+            self.install(ok=False)
+            locked.chmod(0o700)
+            finish()
+            self.assertEqual(self.binary.exists(), finish == self.install)
+            self.uninstall()
+
+    def test_refuse_sudo_in_home(self):
+        stub = self.home / 'stub'
+        stub.mkdir()
+        (stub / 'id').write_text('#!/bin/sh\necho 0\n')
+        (stub / 'id').chmod(0o755)
+        self.env.update(PATH=f"{stub}{os.pathsep}{self.env['PATH']}", SUDO_USER='someone')
+        self.install(ok=False)
+        self.assertFalse(self.prefix.exists())
+        self.install('--prefix', self.home / 'shared')
+
+    def test_printed_path_step_works(self):
+        for shell, args in (('bash', ('-c',)), ('zsh', ('-f', '-c'))):
+            if not shutil.which(shell):
+                continue
+            self.env['SHELL'] = '/bin/' + shell
+            step, = [line for line in self.install().splitlines() if line.startswith('    echo')]
+            self.command(shell, *args, step)
+            profile = self.home / step.split('~/')[-1]
+            found = self.command(shell, *args, 'PATH=/usr/bin:/bin; . "$1"; command -v curl++', shell, profile)
+            self.assertEqual(found.strip(), str(self.binary))
+
+    def test_explain_missing_requirements(self):
+        stub = self.home / 'stub'
+        stub.mkdir()
+        (stub / 'python3').write_text('#!/bin/sh\nexit 1\n')
+        (stub / 'python3').chmod(0o755)
+        self.env['PATH'] = f"{stub}{os.pathsep}{self.env['PATH']}"
+        result = subprocess.run(['bash', ROOT / 'install.sh'], env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Nothing was installed', result.stderr)
+        self.assertIn('not installed', self.uninstall())
+
     def test_missing_curl(self):
         with patch('curlpp.shutil.which', return_value=None), patch('builtins.print'):
             self.assertEqual(curlpp.main(['--doctor']), 1)

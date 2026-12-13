@@ -15,6 +15,11 @@
 - Add offline tests in `test_curlpp.py` for behavior changes. Use small fixtures or mocked responses. Keep captures and credentials out of Git.
 - Update `README.md` and `--help` together when changing commands or options.
 
+## Branches
+
+- Commit to `dev` or a branch from it. Changes reach `main` only through a pull request with passing tests.
+- Follow the release steps in `CONTRIBUTING.md`. Don't move a published tag.
+
 ## Local checks
 
 Run from the repository root.
@@ -22,5 +27,7 @@ Run from the repository root.
 ```sh
 python3 -m unittest -v
 bash -n Capture.command
+bash -n install.sh
+bash -n uninstall.sh
 printf '<p>Hello from curl++</p>' | ./curl++ -
 ```
