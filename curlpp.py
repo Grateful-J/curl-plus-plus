@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlencode, urljoin, urlsplit
 
 __version__ = '0.1.1'
 LIMIT = 32 * 1024 * 1024
@@ -50,6 +50,31 @@ def web_url(value):
 
 class Unavailable(ValueError):
     """The URL responded, but there was no usable page to display."""
+
+
+def check_search_page(source, title, text):
+    """Retry JavaScript placeholders in Chrome, but stop on human checks."""
+    url = urlsplit(source)
+    host = url.hostname or ''
+    blocked = False
+    if re.fullmatch(r'(?:www\.)?google\.(?:com|[a-z]{2}|(?:co|com)\.[a-z]{2})', host):
+        if url.path == '/search' and re.match(
+                r"^If you['’]re having trouble accessing Google Search,", text):
+            raise Unavailable('Google returned a JavaScript placeholder')
+        blocked = url.path.startswith('/sorry/') or re.match(
+            r'^(?:About this page\s+)?Our systems have detected unusual traffic from your computer network',
+            text)
+    elif host == 'duckduckgo.com' or host.endswith('.duckduckgo.com'):
+        if text == 'DuckDuckGo' and re.search(r'(?:^|&)q=', url.query):
+            raise Unavailable('DuckDuckGo returned a JavaScript placeholder')
+        blocked = ('Unfortunately, bots use DuckDuckGo too.' in text and
+                   'complete the following challenge' in text)
+    elif host == 'search.brave.com':
+        blocked = url.path == '/captcha' or title.lower() == 'pow captcha - brave search'
+    if blocked:
+        hint = ('Try another public source.' if host == 'search.brave.com' else
+                'Try --search "query" with Brave Search or use another public source.')
+        raise ValueError(f'{host} returned a human verification challenge. {hint}')
 
 
 class Page(HTMLParser):
@@ -357,6 +382,7 @@ def read_page(path, mime, source, method, args):
         if not source:
             saved = re.search(r'<!-- saved from url=\(\d+\)(https?://\S+?)\s*-->', content[:4096])
             source = saved[1] if saved else ''
+        check_search_page(source, page.title, text)
         login = re.match(r'^(?:sign in|log in|login)(?:$| [|–-])', page.title, re.I)
         if BLOCKED.match(page.title) or login or (
                 len(text) < 1500 and BLOCKED.match(text)):
@@ -444,7 +470,7 @@ def completion(shell, parser):
     COMPREPLY=()
     case "${COMP_WORDS[COMP_CWORD-1]}" in
         --completion) options='bash zsh' ;;
-        --output|-o|--timeout|--) return 0 ;;
+        --output|-o|--timeout|--search|--) return 0 ;;
         *) [[ $current == -* ]] || return 0
            options='%s' ;;
     esac
@@ -453,7 +479,7 @@ def completion(shell, parser):
 complete -o default -F _curl_plus_plus curl++""" % flags
     specs = []
     for flag in flags.split():
-        spec = {'--completion': ':shell:(bash zsh)', '--timeout': ':seconds:',
+        spec = {'--completion': ':shell:(bash zsh)', '--timeout': ':seconds:', '--search': ':query:',
                 '--output': ':output file:_files', '-o': ':output file:_files'}.get(flag, '')
         specs.append("'" + flag + spec + "'")
     return """#compdef curl++
@@ -472,7 +498,9 @@ def main(argv=None):
     parser.add_argument('--version', action='version', version=f'curl++ {__version__}')
     parser.add_argument('--doctor', action='store_true', help='check required and optional tools offline')
     parser.add_argument('--completion', choices=('bash', 'zsh'), help='print shell completion code')
-    parser.add_argument('input', metavar='URL', nargs='?', help='URL, local file, or - for stdin')
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument('input', metavar='URL', nargs='?', help='URL, local file, or - for stdin')
+    target.add_argument('--search', metavar='QUERY', help='send a quoted query to Brave Search')
     mode = parser.add_mutually_exclusive_group()
     for flag, help_text in [
             ('auto', 'try curl then headless Chrome on access errors (default)'),
@@ -499,6 +527,10 @@ def main(argv=None):
         return 0
     if args.timeout < 1:
         parser.error('timeout must be positive')
+    if args.search is not None:
+        if not args.search.strip():
+            parser.error('--search requires a nonempty query')
+        args.input = 'https://search.brave.com/search?' + urlencode({'q': args.search})
     if not args.input and sys.stdin.isatty():
         print('Paste URL: ', file=sys.stderr, end='', flush=True)
         args.input = sys.stdin.readline().strip()

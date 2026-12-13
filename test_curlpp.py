@@ -103,6 +103,81 @@ Content-Type: text/html
         self.assertIn('Book club', record['text'])
         self.assertIn('403', self.error)
 
+    def test_search_placeholders_render_once(self):
+        for url, body in (
+                ('https://www.google.com/search?q=hinges',
+                 "<title>Google Search</title>If you’re having trouble accessing Google Search, "
+                 "please <a href='/search'>click here</a>, or send feedback."),
+                ('https://duckduckgo.com/?q=hinges',
+                 '<title>hinges at DuckDuckGo</title><a href="/">DuckDuckGo</a>')):
+            def fetch(item, path, timeout):
+                path.write_text(body, encoding='utf-8')
+                return item, 'text/html'
+            def render(item, path, timeout):
+                path.write_text('<a href="https://example.org/">Hinges</a>')
+                return item, 'text/html'
+            with self.subTest(url=url), patch('curlpp.fetch', side_effect=fetch), \
+                    patch('curlpp.render', side_effect=render) as chrome:
+                self.assertFalse(self.cli('--curl', '--links', url, code=1))
+                chrome.assert_not_called()
+                result = json.loads(self.cli('--json', url))
+                chrome.assert_called_once()
+                self.assertEqual(result['method'], 'headless')
+                self.assertEqual(result['text'], 'Hinges')
+
+    def test_search_challenges_are_terminal_errors(self):
+        google = '<div>About this page</div>Our systems have detected unusual traffic from your computer network.'
+        duck = ('<p>Unfortunately, bots use DuckDuckGo too.</p>'
+                '<p>Please complete the following challenge to confirm this search was made by a human.</p>')
+        for url, body in (
+                ('https://www.google.com/search?q=hinges', google),
+                ('https://duckduckgo.com/?q=hinges', '<nav>Menu</nav>' + duck),
+                ('https://html.duckduckgo.com/html/?q=hinges', duck),
+                ('https://search.brave.com/search?q=hinges', '<title>PoW Captcha - Brave Search</title>Wait')):
+            def challenge(item, path, timeout):
+                path.write_text(body)
+                return item, 'text/html'
+            with self.subTest(url=url), patch('curlpp.fetch', side_effect=challenge), \
+                    patch('curlpp.render', side_effect=challenge) as chrome:
+                self.assertFalse(self.cli('--json', url, code=1))
+                chrome.assert_not_called()
+                self.assertIn('challenge', self.error)
+                self.assertFalse(self.cli('--headless', '--html', url, code=1))
+                self.assertIn('challenge', self.error)
+
+    def test_search_detection_preserves_real_pages(self):
+        for url, text in (
+                (URL, 'Unfortunately, bots use DuckDuckGo too.'),
+                ('https://duckduckgo.com/?q=xyz', 'DuckDuckGo\nNo results found for xyz'),
+                ('https://www.google.com/search?q=traffic',
+                 'Results\nOur systems have detected unusual traffic from your computer network.')):
+            def fetch(item, path, timeout):
+                path.write_text('<p>' + text.replace('\n', '<br>') + '</p>')
+                return item, 'text/html'
+            with self.subTest(url=url), patch('curlpp.fetch', side_effect=fetch):
+                self.assertEqual(self.cli('--curl', url), text + '\n')
+
+    def test_search_query_and_offline_copy(self):
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        query = 'site:example.org café + tea & milk#1'
+        expected = 'https://search.brave.com/search?q=site%3Aexample.org+caf%C3%A9+%2B+tea+%26+milk%231'
+        def fetch(item, path, timeout):
+            self.assertEqual(item, expected)
+            path.write_text('<a href="https://example.org/">Result</a>')
+            return item, 'text/html'
+        with patch('curlpp.fetch', side_effect=fetch) as request:
+            saved = self.cli('--save', '--json', '--search', query)
+            self.assertEqual(json.loads(saved)['url'], expected)
+            self.assertEqual(saved, self.cli('--offline', '--json', '--search', query))
+            request.assert_called_once()
+
+    def test_search_requires_only_a_query(self):
+        for args in (('--search', '  '), ('--search', 'query', URL)):
+            with self.assertRaises(SystemExit) as error, contextlib.redirect_stderr(io.StringIO()):
+                curlpp.main(list(args))
+            self.assertEqual(error.exception.code, 2)
+
     def test_chrome_opt_in(self):
         with patch('curlpp.chrome_tab', return_value=self.archive):
             record = json.loads(self.cli('--chrome', '--json', URL))
