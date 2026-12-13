@@ -45,6 +45,10 @@ if $remove; then
     exit 0
 fi
 
+if [[ $(id -u) == 0 && -n ${SUDO_USER:-} && $prefix == "$HOME/.local" ]]; then
+    echo 'Run ./install.sh again without sudo. Nothing was installed.' >&2
+    exit 1
+fi
 if ! python3 -I -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
     echo 'Install Python 3.9 or newer and make python3 available on PATH.' >&2
     exit 1

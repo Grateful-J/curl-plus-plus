@@ -121,6 +121,16 @@ class InstallationTests(unittest.TestCase):
             self.assertEqual(self.binary.exists(), finish == self.install)
             self.uninstall()
 
+    def test_refuse_sudo_in_home(self):
+        stub = self.home / 'stub'
+        stub.mkdir()
+        (stub / 'id').write_text('#!/bin/sh\necho 0\n')
+        (stub / 'id').chmod(0o755)
+        self.env.update(PATH=f"{stub}{os.pathsep}{self.env['PATH']}", SUDO_USER='someone')
+        self.install(ok=False)
+        self.assertFalse(self.prefix.exists())
+        self.install('--prefix', self.home / 'shared')
+
     def test_missing_curl(self):
         with patch('curlpp.shutil.which', return_value=None), patch('builtins.print'):
             self.assertEqual(curlpp.main(['--doctor']), 1)
