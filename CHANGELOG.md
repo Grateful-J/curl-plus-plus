@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Use `curl++ --search 'query'` to read a Brave Search results page in any output format. Blocked queries stay with the original provider unless you choose another one.
+- Try headless Chrome once when Google or DuckDuckGo returns a JavaScript placeholder. Report recognized human checks and Google consent redirects as errors so they do not replace a saved page.
+- Keep valid results for searches such as `404 page design` and `login`.
+- Preserve a link's label when an unlabeled image links to the same URL.
+
 ## 0.1.1
 
 Security fixes and a simpler install. Everyone should update.

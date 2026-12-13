@@ -24,6 +24,13 @@ HTML = """<!doctype html>
 URL = 'https://example.org/p?topic=[1]&test=2'
 
 
+def html_response(body, final=None):
+    def read(url, path, timeout):
+        path.write_text(body, encoding='utf-8')
+        return final or url, 'text/html'
+    return read
+
+
 class ReaderTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -69,6 +76,13 @@ Content-Type: text/html
         self.assertEqual(self.cli('--links', self.file), 'https://example.org/articles/1\tMore details\n')
         self.assertIn(HTML, self.cli('--html', self.file))
 
+    def test_duplicate_image_link_preserves_label(self):
+        self.file.write_text('<a href="https://example.org/">Product catalog</a>'
+                             '<a href="https://example.org/"><img src="cover.jpg"></a>')
+        self.assertEqual(self.cli('--links', self.file), 'https://example.org/\tProduct catalog\n')
+        self.assertEqual(json.loads(self.cli('--json', self.file))['links'],
+                         [{'url': 'https://example.org/', 'label': 'Product catalog'}])
+
     def test_http_charset_and_redirect(self):
         def curl(cmd, **kwargs):
             self.assertEqual(cmd[-1], URL)
@@ -102,6 +116,128 @@ Content-Type: text/html
         self.assertEqual(record['method'], 'headless')
         self.assertIn('Book club', record['text'])
         self.assertIn('403', self.error)
+
+    def test_search_placeholders_render_once(self):
+        for url, body in (
+                ('https://www.google.com/search?q=hinges',
+                 "<title>Google Search</title>If you’re having trouble accessing Google Search, "
+                 "please <a href='/search'>click here</a>, or send feedback."),
+                ('https://duckduckgo.com/?q=hinges',
+                 '<title>hinges at DuckDuckGo</title><a href="/">DuckDuckGo</a>')):
+            render = html_response('<a href="https://example.org/">Hinges</a>')
+            with self.subTest(url=url), patch('curlpp.fetch', side_effect=html_response(body)), \
+                    patch('curlpp.render', side_effect=render) as chrome:
+                self.assertFalse(self.cli('--curl', '--links', url, code=1))
+                chrome.assert_not_called()
+                result = json.loads(self.cli('--json', url))
+                chrome.assert_called_once()
+                self.assertEqual(result['method'], 'headless')
+                self.assertEqual(result['text'], 'Hinges')
+
+    def test_search_challenges_are_terminal_errors(self):
+        google = '<div>About this page</div>Our systems have detected unusual traffic from your computer network.'
+        duck = ('<p>Unfortunately, bots use DuckDuckGo too.</p>'
+                '<p>Please complete the following challenge to confirm this search was made by a human.</p>')
+        for url, body in (
+                ('https://www.google.com/search?q=hinges', google),
+                ('https://duckduckgo.com/?q=hinges', '<nav>Menu</nav>' + duck),
+                ('https://html.duckduckgo.com/html/?q=hinges', duck),
+                ('https://search.brave.com/search?q=hinges', '<title>PoW Captcha - Brave Search</title>Wait')):
+            challenge = html_response(body)
+            with self.subTest(url=url), patch('curlpp.fetch', side_effect=challenge), \
+                    patch('curlpp.render', side_effect=challenge) as chrome:
+                self.assertFalse(self.cli('--json', url, code=1))
+                chrome.assert_not_called()
+                self.assertIn('challenge', self.error)
+                self.assertFalse(self.cli('--headless', '--html', url, code=1))
+                self.assertIn('challenge', self.error)
+
+    def test_search_detection_preserves_real_pages(self):
+        for url, text in (
+                (URL, 'Unfortunately, bots use DuckDuckGo too.'),
+                ('https://duckduckgo.com/?q=xyz', 'DuckDuckGo\nNo results found for xyz'),
+                ('https://www.google.com/search?q=traffic',
+                 'Results\nOur systems have detected unusual traffic from your computer network.')):
+            fetch = html_response('<p>' + text.replace('\n', '<br>') + '</p>')
+            with self.subTest(url=url), patch('curlpp.fetch', side_effect=fetch):
+                self.assertEqual(self.cli('--curl', url), text + '\n')
+
+    def test_search_query_is_not_an_error_message(self):
+        for url, title, query in (
+                ('https://www.google.co.uk/search?q=404+page+design', '404 page design - Google Search', '404 page design'),
+                ('https://duckduckgo.com/?q=access+denied', 'access denied at DuckDuckGo', 'access denied'),
+                ('https://search.brave.com/search?q=login', 'login - Brave Search', 'login'),
+                ('https://search.brave.com/search?q=captcha', 'captcha - Brave Search', 'captcha')):
+            body = f'<title>{title}</title><div>{query}</div><div>{query}</div><a href="https://example.org/">Result</a>'
+            with self.subTest(url=url), patch('curlpp.fetch', side_effect=html_response(body)), \
+                    patch('curlpp.render') as chrome:
+                self.assertEqual(self.cli('--links', url), 'https://example.org/\tResult\n')
+                chrome.assert_not_called()
+
+    def test_real_error_with_search_query(self):
+        for body in ('<title>403 Forbidden</title>Denied',
+                     '<title>hinges - Brave Search</title><div>hinges</div>Access denied'):
+            with self.subTest(body=body), patch('curlpp.fetch', side_effect=html_response(body)):
+                self.assertFalse(self.cli('--curl', '--search', 'hinges', code=1))
+
+    def test_search_redirects_stop_before_rendering(self):
+        for final in ('https://www.google.co.uk/sorry/index?continue=private',
+                      'https://consent.google.com/m?continue=private',
+                      'https://search.brave.com/captcha/?return=private'):
+            with self.subTest(final=final), patch('curlpp.fetch', side_effect=html_response('<p>Wait</p>', final)), \
+                    patch('curlpp.render') as chrome:
+                self.assertFalse(self.cli('--links', URL, code=1))
+                self.assertNotIn('private', self.error)
+                chrome.assert_not_called()
+
+    def test_challenge_after_placeholder_preserves_snapshot(self):
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        url = 'https://duckduckgo.com/?ia=web&q=hinges'
+        with patch('curlpp.fetch', side_effect=html_response(HTML)):
+            saved = self.cli('--save', url)
+        body = ('<p>Unfortunately, bots use DuckDuckGo too.</p>'
+                '<p>Please complete the following challenge to confirm this search was made by a human.</p>')
+        with patch('curlpp.fetch', side_effect=html_response('<a href="/">DuckDuckGo</a>')) as fetch, \
+                patch('curlpp.render', side_effect=html_response(body)) as chrome, patch('curlpp.chrome_tab') as tab:
+            self.assertFalse(self.cli('--save', url, code=1))
+            self.assertIn('--search', self.error)
+            self.assertEqual(self.cli('--offline', url), saved)
+            fetch.assert_called_once()
+            chrome.assert_called_once()
+            self.assertEqual(chrome.call_args.args[0], url)
+            tab.assert_not_called()
+
+    def test_search_rate_limit_does_not_retry(self):
+        response = subprocess.CompletedProcess([], 0, '429\nhttps://search.brave.com/search?q=test\ntext/html')
+        with patch('curlpp.subprocess.run', return_value=response) as run, patch('curlpp.render') as chrome:
+            self.assertFalse(self.cli('--search', 'test', code=1))
+            self.assertIn('HTTP 429', self.error)
+            run.assert_called_once()
+            chrome.assert_not_called()
+
+    def test_search_query_and_offline_copy(self):
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        query = 'site:example.org café + tea & milk#1'
+        expected = 'https://search.brave.com/search?q=site%3Aexample.org+caf%C3%A9+%2B+tea+%26+milk%231'
+        def fetch(item, path, timeout):
+            self.assertEqual(item, expected)
+            path.write_text('<a href="https://example.org/">Result</a>')
+            return item, 'text/html'
+        with patch('curlpp.fetch', side_effect=fetch) as request:
+            saved = self.cli('--save', '--json', '--search', query)
+            self.assertEqual(json.loads(saved)['url'], expected)
+            self.assertEqual(saved, self.cli('--offline', '--json', '--search', query))
+            self.assertFalse(self.cli('--offline', '--json', '--search', query + 'x', code=1))
+            self.assertFalse(self.cli('--offline', '--links', '--search', query, code=1))
+            request.assert_called_once()
+
+    def test_search_requires_only_a_query(self):
+        for args in (('--search', '  '), ('--search', 'query', URL)):
+            with self.assertRaises(SystemExit) as error, contextlib.redirect_stderr(io.StringIO()):
+                curlpp.main(list(args))
+            self.assertEqual(error.exception.code, 2)
 
     def test_chrome_opt_in(self):
         with patch('curlpp.chrome_tab', return_value=self.archive):
