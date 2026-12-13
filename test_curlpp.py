@@ -184,6 +184,13 @@ Content-Type: text/html
 
     def test_control_codes(self):
         self.assertEqual(curlpp.terminal_safe('a\x1bb\x9bc\n'), 'abc\n')
+        self.file.write_text('<p>a\x1b[2Jb\x9bc</p>', encoding='utf-8')
+        self.assertEqual(self.cli(self.file), 'a[2Jbc\n')
+        dest = self.root / 'page.txt'
+        self.cli('-o', dest, self.file)
+        self.assertEqual(dest.read_text(), 'a[2Jbc\n')
+        self.assertNotIn('\x9b', self.cli('--json', self.file))
+        self.assertIn('\x1b', self.cli('--html', self.file))
 
 
 if __name__ == '__main__':

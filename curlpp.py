@@ -506,6 +506,8 @@ def main(argv=None):
         parser.error('a URL or file is required')
     try:
         result = read_input(args.input, args)
+        if not args.html:
+            result = terminal_safe(result)
         if result and not result.endswith('\n'):
             result += '\n'
         if args.save and args.mode != 'offline':
