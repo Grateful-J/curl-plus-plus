@@ -7,11 +7,41 @@
 
 Read a webpage in your terminal, pipe it into a script, or save a copy for an AI agent.
 
-curl++ tries curl first. If it gets an HTTP 401 or 403, an empty page, or a JavaScript prompt, it tries headless Chrome in a temporary profile. Only `--chrome` uses your regular Chrome session.
+curl++ tries curl first. If it gets an HTTP 401 or 403, an empty page, or a JavaScript prompt, it tries headless Chrome in a temporary profile with downloads blocked. Only `--chrome` uses your regular Chrome session.
 
 ## Install on macOS or Linux
 
-Choose one installation method. All three provide the `curl++` command.
+### New to the terminal? Start here
+
+You will copy and paste a few lines. The curl++ installer never needs `sudo` or an administrator password.
+
+1. Open a terminal. On a Mac, press Command-Space, type `Terminal`, and press Return.
+2. On Ubuntu or Debian only, paste this line and press Return. It asks for your password.
+
+   ```sh
+   sudo apt install git curl python3
+   ```
+
+3. Paste these lines and press Return. If your Mac offers to install developer tools, choose **Install**, wait for it to finish, then paste them again.
+
+   ```sh
+   git clone https://github.com/Grateful-J/curl-plus-plus.git curl++
+   cd curl++
+   ./install.sh
+   ```
+
+4. If the installer prints one more line to copy, paste that line and press Return. Then open a new terminal window.
+5. Try it.
+
+   ```sh
+   curl++ 'https://example.com/'
+   ```
+
+Keep the `curl++` folder for updating or removing the program later. On a Mac, you can also double-click `Capture.command` in that folder to paste an address and save the page.
+
+The installer adds three program files and a record of them under `~/.local`, in your own account. It does not start anything in the background or edit your shell settings. You can read [install.sh](install.sh) before running it.
+
+### Already use a package manager?
 
 **Homebrew**
 
@@ -19,21 +49,13 @@ Choose one installation method. All three provide the `curl++` command.
 brew install grateful-j/tap/curl-plus-plus
 ```
 
-**From source** with Python 3.9+ and curl
-
-```sh
-git clone https://github.com/Grateful-J/curl-plus-plus.git curl++
-cd curl++
-./install.sh
-```
-
-The installer writes to `~/.local` without sudo. If needed, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile. You can also run `./curl++` directly from the checkout.
-
 **pipx** with the GitHub release wheel
 
 ```sh
 pipx install https://github.com/Grateful-J/curl-plus-plus/releases/download/v0.1.0/curl_plus_plus-0.1.0-py3-none-any.whl
 ```
+
+curl++ is not published on PyPI. A package with this name there is not from this project. Each [release](https://github.com/Grateful-J/curl-plus-plus/releases) lists SHA-256 checksums.
 
 ## Quick start
 
@@ -82,11 +104,22 @@ Copy the block below into your project's `AGENTS.md`. Make sure `command -v curl
 
 ## When a page won't load
 
+- **`command not found`** — Open a new terminal window. If that doesn't help, run `./install.sh` again and paste the line it prints.
 - **Missing content** — Use `--headless` to render JavaScript directly. Set `CHROME_BIN` to the browser executable if curl++ can't find it.
 - **Access denied** — Some sites also block headless Chrome. If you can view the page in regular Chrome on macOS, run `curl++ --chrome --save 'URL'`. This uses the matching tab or opens one. Review the saved text before sharing it, especially if you're signed in.
 - **Already have a file?** Run `curl++ page.html`. Text and MHTML files work too. PDFs require `pdftotext`.
 
-## Shell completion and removal
+## Update or remove
+
+| Installed with | Update | Remove |
+| --- | --- | --- |
+| `./install.sh` | `git pull && ./install.sh` in the `curl++` folder | `./uninstall.sh` in the `curl++` folder |
+| Homebrew | `brew upgrade curl-plus-plus` | `brew uninstall curl-plus-plus` |
+| pipx | `pipx uninstall curl-plus-plus`, then install the new release | `pipx uninstall curl-plus-plus` |
+
+Saved pages stay in place. To choose a custom installation directory, pass the same `--prefix /absolute/path` to both scripts.
+
+## Shell completion
 
 Homebrew and the source installer include Bash and Zsh completions. If your shell does not load them automatically, use the matching line in your shell profile. For Zsh, put it after `compinit`.
 
@@ -95,10 +128,8 @@ eval "$(curl++ --completion bash)"  # Bash
 source <(curl++ --completion zsh)   # Zsh
 ```
 
-Remove with `brew uninstall curl-plus-plus`, `./uninstall.sh` from the checkout, or `pipx uninstall curl-plus-plus`. Saved pages stay in place. To choose a custom installation directory, pass the same `--prefix /absolute/path` to both scripts.
-
 ## Contributing
 
-Run `python3 -m unittest -v` to test locally. See the [contributing guide](CONTRIBUTING.md) or [open an issue](https://github.com/Grateful-J/curl-plus-plus/issues/new/choose).
+Run `python3 -m unittest -v` to test locally. See the [contributing guide](CONTRIBUTING.md) or [open an issue](https://github.com/Grateful-J/curl-plus-plus/issues/new/choose). Report security problems [privately](SECURITY.md).
 
 [MIT license](LICENSE)
