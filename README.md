@@ -91,7 +91,7 @@ Copy the block below into your project's `AGENTS.md`. Make sure `command -v curl
 Homebrew and the source installer include Bash and Zsh completions. If your shell does not load them automatically, use the matching line in your shell profile. For Zsh, put it after `compinit`.
 
 ```sh
-source <(curl++ --completion bash)  # Bash
+eval "$(curl++ --completion bash)"  # Bash
 source <(curl++ --completion zsh)   # Zsh
 ```
 
