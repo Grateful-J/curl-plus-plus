@@ -52,7 +52,7 @@ brew install grateful-j/tap/curl-plus-plus
 **pipx** with the GitHub release wheel
 
 ```sh
-pipx install https://github.com/Grateful-J/curl-plus-plus/releases/download/v0.1.1/curl_plus_plus-0.1.1-py3-none-any.whl
+pipx install https://github.com/Grateful-J/curl-plus-plus/releases/download/v0.2.0/curl_plus_plus-0.2.0-py3-none-any.whl
 ```
 
 curl++ is not published on PyPI. A package with this name there is not from this project. Each [release](https://github.com/Grateful-J/curl-plus-plus/releases) lists SHA-256 checksums.
@@ -88,7 +88,7 @@ curl++ --links --search 'Rev-A-Shelf pull-out dimensions site:rev-a-shelf.com'
 
 `--search` sends the quoted query to [Brave Search](https://search.brave.com/) and reads the results page with the usual output options. It returns the whole page, including navigation. To follow a result, run `curl++ 'RESULT_URL'`. If Brave asks you to check the link, use `curl++ --links 'RESULT_URL'` and review the destination labeled “Continue to this site” before opening it.
 
-When a Google or DuckDuckGo search URL returns a recognized JavaScript placeholder, auto mode tries headless Chrome once. A recognized human verification challenge stops the read with a nonzero exit code and no page output. curl++ never forwards a blocked query to another provider automatically. You can choose `--search` or go directly to the source site.
+When a Google or DuckDuckGo search URL returns a recognized JavaScript placeholder, auto mode tries headless Chrome once. A recognized human verification challenge, a Google consent redirect, or HTTP 429 stops the read with a nonzero exit code and no page output. curl++ never forwards a blocked query to another provider automatically. You can choose `--search` or go directly to the source site.
 
 ## Save once, read offline
 
@@ -98,6 +98,8 @@ curl++ --offline 'https://example.com/'
 ```
 
 The first command prints the page and saves a copy in `./captures/`. The second reads that copy without a browser or network request. Use the same working directory, exact URL, and output format. Saving again refreshes the copy.
+
+For searches, use the same query and format with `--save --search 'query'` and `--offline --search 'query'`. A failed refresh leaves the previous snapshot intact.
 
 ## Use with agents
 

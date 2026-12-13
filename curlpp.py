@@ -14,9 +14,9 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.parse import urlencode, urljoin, urlsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
-__version__ = '0.1.1'
+__version__ = '0.2.0'
 LIMIT = 32 * 1024 * 1024
 BLOCKED = re.compile(
     r'^(?:access (?:denied|restricted)|forbidden|(?:403|429)\b|just a moment|'
@@ -52,29 +52,44 @@ class Unavailable(ValueError):
     """The URL responded, but there was no usable page to display."""
 
 
-def check_search_page(source, title, text):
-    """Retry JavaScript placeholders in Chrome, but stop on human checks."""
+def error_page_fields(source, title, text):
+    """Catch search interstitials and exclude echoed queries from error checks."""
     url = urlsplit(source)
-    host = url.hostname or ''
-    blocked = False
-    if re.fullmatch(r'(?:www\.)?google\.(?:com|[a-z]{2}|(?:co|com)\.[a-z]{2})', host):
-        if url.path == '/search' and re.match(
+    host = (url.hostname or '').rstrip('.')
+    path = url.path.rstrip('/')
+    if re.fullmatch(r'(?:(?:www|consent|sorry)\.)?google\.(?:com|[a-z]{2}|(?:co|com)\.[a-z]{2})', host):
+        if host.startswith('consent.'):
+            raise ValueError('Google requires consent. Try another public source.')
+        suffix = ' - Google Search'
+        if path == '/search' and re.match(
                 r"^If you['’]re having trouble accessing Google Search,", text):
             raise Unavailable('Google returned a JavaScript placeholder')
-        blocked = url.path.startswith('/sorry/') or re.match(
+        blocked = path == '/sorry' or path.startswith('/sorry/') or re.match(
             r'^(?:About this page\s+)?Our systems have detected unusual traffic from your computer network',
             text)
     elif host == 'duckduckgo.com' or host.endswith('.duckduckgo.com'):
+        suffix = ' at DuckDuckGo'
         if text == 'DuckDuckGo' and re.search(r'(?:^|&)q=', url.query):
             raise Unavailable('DuckDuckGo returned a JavaScript placeholder')
         blocked = ('Unfortunately, bots use DuckDuckGo too.' in text and
                    'complete the following challenge' in text)
     elif host == 'search.brave.com':
-        blocked = url.path == '/captcha' or title.lower() == 'pow captcha - brave search'
+        suffix = ' - Brave Search'
+        blocked = path == '/captcha' or title.lower() == 'pow captcha - brave search'
+    else:
+        return title, text
     if blocked:
         hint = ('Try another public source.' if host == 'search.brave.com' else
                 'Try --search "query" with Brave Search or use another public source.')
         raise ValueError(f'{host} returned a human verification challenge. {hint}')
+    query = clean(parse_qs(url.query).get('q', [''])[0])
+    if query and title == query + suffix:
+        # The same query can appear in both desktop and mobile search boxes.
+        offset = 0
+        while text.startswith(query + '\n', offset):
+            offset += len(query) + 1
+        return '', text[offset:]
+    return title, text
 
 
 class Page(HTMLParser):
@@ -184,7 +199,7 @@ class Page(HTMLParser):
             try:
                 link = urljoin(base, href)
                 if web_url(link):
-                    found[link] = label or link.split('/')[-1]
+                    found[link] = label or found.get(link) or link.split('/')[-1]
             except ValueError:
                 continue
         return [{'label': label, 'url': url} for url, label in found.items()]
@@ -382,10 +397,10 @@ def read_page(path, mime, source, method, args):
         if not source:
             saved = re.search(r'<!-- saved from url=\(\d+\)(https?://\S+?)\s*-->', content[:4096])
             source = saved[1] if saved else ''
-        check_search_page(source, page.title, text)
-        login = re.match(r'^(?:sign in|log in|login)(?:$| [|–-])', page.title, re.I)
-        if BLOCKED.match(page.title) or login or (
-                len(text) < 1500 and BLOCKED.match(text)):
+        check_title, check_text = error_page_fields(source, page.title, text)
+        login = re.match(r'^(?:sign in|log in|login)(?:$| [|–-])', check_title, re.I)
+        if BLOCKED.match(check_title) or login or (
+                len(check_text) < 1500 and BLOCKED.match(check_text)):
             raise Unavailable('Received an access challenge, login or error page')
         if not args.html and re.fullmatch(
                 r'(?:loading[. …]*|(?:please |you need to )?enable javascript.*)', text, re.I | re.S):
